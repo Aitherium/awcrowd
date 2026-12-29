@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "awcrowd"
+version = "0.1.0"
+description = "Ask your crowd, keep every answer, and ask the answers a question: one model for poll votes, form answers, feedback posts and ratings, with consent, withdrawal, cited answers and an anonymised export."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "Aitherium", email = "hello@aitherium.com" }]
+keywords = ["polls", "surveys", "feedback", "community", "consent", "agents"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+# Zero dependencies: the sources are SQLite and JSON files, the model call is urllib.
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://aitherium.github.io/awcrowd/"
+Source = "https://github.com/Aitherium/awcrowd"
+Documentation = "https://aitherium.github.io/awcrowd/"
+Issues = "https://github.com/Aitherium/awcrowd/issues"
+
+[project.scripts]
+awcrowd = "awcrowd.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["awcrowd"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["scripts/**", ".github/**"]

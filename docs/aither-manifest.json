@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1",
+  "name": "awcrowd",
+  "description": "Ask your crowd, keep every answer, and ask the answers a question.",
+  "url": "https://aitherium.github.io/awcrowd/",
+  "repository": "https://github.com/Aitherium/awcrowd",
+  "kind": "tool",
+  "status": "public",
+  "adopt": "Collect votes, answers and comments into one file and ask it a question with the answers cited.",
+  "pairs_with": [
+    "awdiscord",
+    "awdiscourse",
+    "awm",
+    "awgraph",
+    "awcopilot",
+    "awdk",
+    "awask"
+  ],
+  "includes": [],
+  "speaks_to": null,
+  "generated_at": "2026-12-29T19:59:40Z"
+}
