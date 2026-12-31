@@ -35,7 +35,7 @@ SPLITS = (("train", 80), ("val", 10), ("test", 10))
 _MENTION = re.compile(r"<[@#][!&]?\d+>")
 _SNOWFLAKE = re.compile(r"\b\d{17,20}\b")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-_URL = re.compile(r"https?://\S+")
+_URL = re.compile(r"https?://\S+", re.IGNORECASE)
 
 
 def scrub(text: str) -> str:
@@ -101,6 +101,7 @@ def export(responses: list[Response], out_dir: str | os.PathLike,
                 "label_prevalence": {k: round(v / n, 4) for k, v in sorted(labels.items())},
                 "sources": sorted({x["source"] for x in rows}), "salted": True,
                 "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True),
-                                       encoding="utf-8")
+    mtmp = out / "manifest.json.tmp"
+    mtmp.write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
+    os.replace(mtmp, out / "manifest.json")
     return manifest

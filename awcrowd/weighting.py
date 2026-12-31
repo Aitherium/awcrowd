@@ -30,6 +30,8 @@ Weigher = Callable[[Response], float]
 
 def decay(at: float, now: float, half_life_days: float = HALF_LIFE_DAYS) -> float:
     """``0.5 ** (age_days / half_life)``; a future timestamp counts as now."""
+    if half_life_days <= 0:
+        raise ValueError(f"half_life_days must be > 0, got {half_life_days!r}")
     age_days = max(0.0, now - float(at)) / 86400.0
     return 0.5 ** (age_days / half_life_days)
 
@@ -93,6 +95,8 @@ def tally(responses: Iterable[Response], now: float, weigher: Weigher | None = N
 def decide(yes: float, no: float, eligible: float, abstain: float = 0.0,
            turnout: float = TURNOUT, yes_share: float = YES_SHARE) -> dict:
     """The community vote rule. ``eligible`` is the total weight that MAY vote."""
+    if yes < 0 or no < 0 or eligible < 0 or abstain < 0:
+        raise ValueError("vote weights and eligible weight must be non-negative")
     cast = yes + no + abstain
     t = cast / eligible if eligible > 0 else 0.0
     share = yes / (yes + no) if (yes + no) > 0 else 0.0
