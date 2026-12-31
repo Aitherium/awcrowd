@@ -34,9 +34,10 @@ def _ts(value: Any) -> float:
     if isinstance(value, (int, float)):
         return float(value)
     try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(
-            timezone.utc
-        ).timestamp()
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).timestamp()
     except ValueError:
         return 0.0
 
@@ -125,9 +126,12 @@ def _http_get_json(url: str, *, timeout: float = 15.0) -> Any:
     headers = {"Accept": "application/json", "User-Agent": "awcrowd-discourse/0.1.0"}
     api_key = os.environ.get("AWDISCOURSE_API_KEY", "").strip()
     api_user = os.environ.get("AWDISCOURSE_API_USERNAME", "").strip()
+    user_api_key = os.environ.get("AWDISCOURSE_USER_API_KEY", "").strip()
     if api_key and api_user:
         headers["Api-Key"] = api_key
         headers["Api-Username"] = api_user
+    elif user_api_key:
+        headers["User-Api-Key"] = user_api_key
     req = urllib.request.Request(url, headers=headers, method="GET")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8", errors="replace"))
@@ -150,12 +154,13 @@ def read(
         world = parsed.netloc.lower()
         visibility = vis.get(world, "public")
         path = parsed.path.rstrip("/")
+        qs = f"?{parsed.query}" if parsed.query else ""
         if path and not path.endswith(".json"):
-            list_url = f"{base_url}{path}.json"
+            list_url = f"{base_url}{path}.json{qs}"
         elif path.endswith(".json"):
             list_url = t
         else:
-            list_url = f"{base_url}/latest.json"
+            list_url = f"{base_url}/latest.json{qs}"
 
         doc = _http_get_json(list_url, timeout=timeout)
         if "post_stream" in doc:

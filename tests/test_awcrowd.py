@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+
 from awcrowd import sources
 from awcrowd.cli import main
 from awcrowd.consent import ConsentLedger
@@ -422,3 +423,44 @@ def test_discourse_source_file_and_query(tmp_path, capsys, monkeypatch):
     assert main(["query", "OpenID Connect", "--source", f"discourse:{snap}", "--no-llm", "--json"]) == 0
     doc = json.loads(capsys.readouterr().out)
     assert doc["citations"] and any("oidc-federation/77/2" in c["ref"] for c in doc["citations"])
+
+
+def test_aggregate_isolates_private_rows_inside_a_public_world(tmp_path):
+    """Regression: a world with both public and private/business rows
+    must never federate non-public rows.
+    """
+    led = ConsentLedger(tmp_path / "c.jsonl")
+    led.grant("w1")
+    public_rows = _crowd(10, "w1", "public", topic="Public topic")
+    private_rows = _crowd(15, "w1", "private", topic="Secret topic")
+    business_rows = _crowd(15, "w1", "business", topic="Client topic")
+    out = aggregate(public_rows + private_rows + business_rows, WorldPolicy(led))
+    topics = [t["topic"] for t in out["topics"]]
+    assert topics == ["public topic"]
+
+
+def test_world_policy_refuses_k_below_one(tmp_path):
+    led = ConsentLedger(tmp_path / "c.jsonl")
+    with pytest.raises(ValueError, match="k must be >= 1"):
+        WorldPolicy(led, k=0)
+
+
+def test_parse_since_preserves_timezone_offsets_and_z():
+    utc_ts = parse_since("2026-12-30T15:00:00Z")
+    offset_ts = parse_since("2026-12-30T10:00:00-05:00")
+    assert utc_ts == pytest.approx(offset_ts)
+
+
+def test_ask_scheduler_refuses_non_http_scheme():
+    from awcrowd.query import ask_scheduler
+
+    assert ask_scheduler("q", "ev", url="file:///etc/passwd") is None
+
+
+def test_weighting_validation_and_uppercase_url_scrub():
+    with pytest.raises(ValueError, match="half_life_days"):
+        decay(0, 100, half_life_days=0)
+    with pytest.raises(ValueError, match="non-negative"):
+        decide(-1, 2, 10)
+    assert scrub("See HTTPS://EXAMPLE.COM/secret") == "See <url>"
+

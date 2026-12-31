@@ -17,6 +17,7 @@ Three pieces:
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 from dataclasses import dataclass
 
@@ -41,7 +42,7 @@ _THEME_STOP = frozenset(
 def event(r: Response, world_salt: bytes) -> dict:
     """The live event for one response. ``world_salt`` is the world's own secret
     (Lockbox / workspace secrets in phase 2); the person id is HMAC'd under it."""
-    who = hashlib.sha256(world_salt + r.respondent.encode()).hexdigest()[:16]
+    who = hmac.new(world_salt, r.respondent.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
     return {"schema": EVENT_SCHEMA, "world": r.world, "visibility": r.visibility,
             "kind": r.kind, "source": r.source, "topic_id": r.topic_id, "topic": r.topic,
             "choice": r.choice, "value": r.value, "weight": r.weight, "at": r.at,
@@ -52,6 +53,11 @@ def event(r: Response, world_salt: bytes) -> dict:
 class WorldPolicy:
     ledger: ConsentLedger
     k: int = K_MIN
+
+    def __post_init__(self) -> None:
+        if int(self.k) < 1:
+            raise ValueError(f"k must be >= 1, got {self.k!r}")
+        self.k = int(self.k)
 
     def federates(self, world: str, visibility: str) -> bool:
         return visibility == "public" and self.ledger.world_federates(world)
@@ -90,16 +96,17 @@ def aggregate(responses: list[Response], policy: WorldPolicy, topic_key=None) ->
     text, case-folded, so the same question asked in two worlds pools)."""
     key = topic_key or (lambda r: r.topic.strip().lower())
     allowed_people = policy.ledger.filter(responses)
-    worlds_in = sorted({r.world for r in allowed_people
-                        if policy.federates(r.world, r.visibility)})
-    pool = [r for r in allowed_people if r.world in worlds_in]
+    # Check visibility per response (not just per world): a world with both
+    # public and private/business responses must never federate its non-public rows.
+    pool = [r for r in allowed_people if policy.federates(r.world, r.visibility)]
+    worlds_in = sorted({r.world for r in pool})
     groups: dict[str, list[Response]] = {}
     for r in pool:
         groups.setdefault(key(r), []).append(r)
     topics, suppressed = [], 0
     for name, rs in sorted(groups.items()):
         people = {(r.world, r.respondent) for r in rs if not r.meta.get("aggregate")}
-        agg_n = sum(int(r.weight or 0) for r in rs if r.meta.get("aggregate"))
+        agg_n = sum(max(0, int(r.weight or 0)) for r in rs if r.meta.get("aggregate"))
         n_people = len(people) + agg_n
         if n_people < policy.k:
             suppressed += 1

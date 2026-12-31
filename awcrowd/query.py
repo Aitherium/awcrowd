@@ -84,7 +84,10 @@ def parse_since(value: str, now: float | None = None) -> float:
     if value.replace(".", "", 1).isdigit():
         return float(value)
     from datetime import datetime, timezone
-    return datetime.fromisoformat(value).replace(tzinfo=timezone.utc).timestamp()
+    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).timestamp()
 
 
 def _words(text: str) -> set[str]:
@@ -132,7 +135,8 @@ def _tally_text(tallies: dict, topics: dict[str, str]) -> str:
 
 
 def _ssl() -> ssl.SSLContext:
-    for cand in _CA_CANDIDATES:
+    candidates = (os.environ.get("AWCROWD_CA_BUNDLE", ""), *_CA_CANDIDATES)
+    for cand in candidates:
         if cand and Path(cand).is_file():
             return ssl.create_default_context(cafile=cand)
     return ssl.create_default_context()
@@ -141,7 +145,9 @@ def _ssl() -> ssl.SSLContext:
 def ask_scheduler(question: str, evidence: str, url: str | None = None,
                   model: str | None = None, timeout: float = 120.0) -> str | None:
     """One chat completion through MicroScheduler. ``None`` when it cannot answer."""
-    url = url or os.environ.get("AWCROWD_CHAT_URL", DEFAULT_CHAT_URL)
+    url = (url or os.environ.get("AWCROWD_CHAT_URL", DEFAULT_CHAT_URL)).strip()
+    if not url.startswith(("http://", "https://")):
+        return None
     body = {
         "model": model or os.environ.get("AWCROWD_CHAT_MODEL", DEFAULT_MODEL),
         "messages": [
@@ -156,8 +162,12 @@ def ask_scheduler(question: str, evidence: str, url: str | None = None,
         ],
         "max_tokens": 500, "temperature": 0.2,
     }
+    headers = {"Content-Type": "application/json"}
+    api_key = (os.environ.get("AWCROWD_CHAT_API_KEY") or "").strip()
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
-                                 headers={"Content-Type": "application/json"})
+                                 headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=_ssl()) as resp:
             doc = json.loads(resp.read().decode("utf-8"))
